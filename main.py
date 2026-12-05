@@ -21,9 +21,8 @@ import aiohttp
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, register
-from astrbot.api.message_components import ActionRow, Button
 
-from .buttons import is_own_button
+from .buttons import build_keyboard, is_own_button
 
 IMAGE_TYPES = {
     ".png": "image/png",
@@ -341,47 +340,6 @@ class TarotMd(Star):
 
     # ---------- 组装与发送 ----------
 
-    def _build_action_rows(self, buttons: Any = None) -> list[ActionRow]:
-        """用框架原生组件构造按钮行，这条路验证过可以正常显示。"""
-        from .buttons import group_buttons
-
-        raw = buttons if buttons is not None else self.config.get("buttons")
-        rows = group_buttons(raw) or group_buttons(DEFAULT_BUTTONS)
-
-        action_rows: list[ActionRow] = []
-        for row in rows:
-            items: list[Button] = []
-            for pos, item in enumerate(row):
-                if not isinstance(item, dict):
-                    continue
-                label = str(item.get("label") or "").strip()
-                if not label:
-                    continue
-                # 兼容旧字段
-                value = str(item.get("value") or item.get("command") or "").strip()
-                if not value:
-                    continue
-
-                btn_id = f"tarot_{item.get('id') or pos}"
-                if str(item.get("action") or "callback") == "link":
-                    if not value.startswith("https://"):
-                        continue
-                    action = Button.UrlAction(url=value)
-                else:
-                    action = Button.CallbackAction(data={"c": value})
-
-                items.append(
-                    Button(
-                        id=btn_id,
-                        label=label,
-                        style=str(item.get("style") or "default"),
-                        action=action,
-                    )
-                )
-            if items:
-                action_rows.append(ActionRow(buttons=items, action_timeout=3600))
-        return action_rows
-
     # 各牌组的领域释义：本地解析按此给出分场景启示。
     SUIT_FALLBACK = {
         "MajorArcana": (
@@ -617,23 +575,15 @@ class TarotMd(Star):
             if event_id:
                 payload["event_id"] = event_id
 
-        # 键盘用框架组件转出来的结构，这条路径验证过能正常显示
-        from astrbot.api.event import MessageChain
-        from astrbot.core.platform.sources.qqofficial.qqofficial_message_event import (
-            QQOfficialMessageEvent,
+        # 键盘统一由 buttons.build_keyboard 构造，和另外四个占卜插件共用同一套
+        # 样式映射，避免走框架 _parse_keyboard 时 primary 被渲染成红色。
+        keyboard = build_keyboard(
+            buttons if buttons is not None else DEFAULT_BUTTONS,
+            callback_prefix="tarot",
+            fallback=DEFAULT_BUTTONS,
         )
-
-        rows = self._build_action_rows(buttons)
-        if rows:
-            probe = MessageChain().message("")
-            for row in rows:
-                probe.chain.append(row)
-            try:
-                keyboard = QQOfficialMessageEvent._parse_keyboard(probe)
-                if keyboard and keyboard.get("content", {}).get("rows"):
-                    payload["keyboard"] = keyboard
-            except Exception as exc:
-                logger.warning(f"[塔罗MD] 键盘构造失败，仅发正文：{exc}")
+        if keyboard.get("content", {}).get("rows"):
+            payload["keyboard"] = keyboard
 
         if group_openid:
             await self._post_with_fallback(
