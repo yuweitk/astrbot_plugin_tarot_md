@@ -577,8 +577,10 @@ class TarotMd(Star):
 
         # 键盘统一由 buttons.build_keyboard 构造，和另外四个占卜插件共用同一套
         # 样式映射，避免走框架 _parse_keyboard 时 primary 被渲染成红色。
+        # 优先用调用方传入的，其次读配置里的 buttons，最后才回退到内置默认值。
+        raw_buttons = buttons if buttons is not None else self.config.get("buttons")
         keyboard = build_keyboard(
-            buttons if buttons is not None else DEFAULT_BUTTONS,
+            raw_buttons,
             callback_prefix="tarot",
             fallback=DEFAULT_BUTTONS,
         )
