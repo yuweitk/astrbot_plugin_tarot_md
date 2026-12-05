@@ -1,0 +1,6 @@
+name: astrbot_plugin_tarot_md
+display_name: 塔罗牌 Markdown 版
+desc: 抽塔罗牌，图片+牌意+按钮一体发送，不依赖按钮插件
+version: v0.1.0
+author: 提亚马特
+repo: ""
