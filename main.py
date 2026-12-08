@@ -539,6 +539,12 @@ class TarotMd(Star):
         注意区分两种来源：普通消息用 msg_id 被动回复；按钮点击是 Interaction，
         只认 event_id，传 msg_id 会被 QQ 拒绝（msg_id 无效或越权）。
         """
+        try:
+            uid = str(event.get_sender_id() or "")
+            if uid and f"<@{uid}>" not in content:
+                content = f"<@{uid}>\n{content}"
+        except Exception:
+            pass
         raw = getattr(getattr(event, "message_obj", None), "raw_message", None)
         if raw is None:
             raise RuntimeError("无法读取 QQ 消息上下文")
