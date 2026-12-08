@@ -21,6 +21,11 @@ import aiohttp
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, register
+from .image_hosting import (
+    CosImageHosting,
+    from_plugin_config,
+    upload_with_fallback,
+)
 
 from .buttons import build_keyboard, is_own_button
 
@@ -78,6 +83,9 @@ class TarotMd(Star):
         super().__init__(context)
         # 框架在插件没有配置文件时只传 context，这里必须允许 config 为空。
         self.config = config if config is not None else {}
+        self._hosting = CosImageHosting(
+            from_plugin_config(self.config), tag="tarot"
+        )
         self.cards: dict[str, Any] = {}
         self._apply_config()
 
@@ -284,6 +292,20 @@ class TarotMd(Star):
         return api
 
     async def _upload_image(
+        self, event: AstrMessageEvent, img_path: str
+    ) -> tuple[str, str]:
+        """QQ 临时素材优先；满额/失败时回退 COS 签名 URL（可在插件配置里关）"""
+        data = Path(img_path).read_bytes()
+        suffix = Path(img_path).suffix.lower() or ".jpg"
+
+        async def _qq() -> tuple[str, str]:
+            return await self._upload_qq_image(event, img_path)
+
+        return await upload_with_fallback(
+            self._hosting, _qq, data, suffix, tag="tarot"
+        )
+
+    async def _upload_qq_image(
         self, event: AstrMessageEvent, img_path: str
     ) -> tuple[str, str]:
         """把本地图上传为临时素材，返回 (markdown 可用链接, image_id)。"""
